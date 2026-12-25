@@ -175,6 +175,8 @@ ftpupload:	{
 		boolean result = false;
 		if (FTPConnection.sftpChannel == null || !FTPConnection.sftpChannel.isConnected())
 		{
+			disconnectSFTP();
+
 			JSch jsch = new JSch();
 			if (mSettings.mSFTPKeyPath != null && !mSettings.mSFTPKeyPath.trim().isEmpty())
 			{
@@ -193,7 +195,13 @@ ftpupload:	{
 
 			Properties config = new Properties();
 			config.put("StrictHostKeyChecking", "no");
+			// Prefer RSA and Diffie-Hellman algorithms supported on Android 7+ (avoiding missing EC AlgorithmParameters)
+			config.put("kex", "diffie-hellman-group14-sha256,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1");
+			config.put("server_host_key", "rsa-sha2-512,rsa-sha2-256,ssh-rsa");
+			config.put("PubkeyAcceptedAlgorithms", "rsa-sha2-512,rsa-sha2-256,ssh-rsa");
+			config.put("CheckCiphers", "aes128-ctr,aes192-ctr,aes256-ctr,aes128-cbc,3des-cbc");
 			FTPConnection.sftpSession.setConfig(config);
+
 			FTPConnection.sftpSession.connect(15000);
 
 			FTPConnection.sftpChannel = (ChannelSftp) FTPConnection.sftpSession.openChannel("sftp");

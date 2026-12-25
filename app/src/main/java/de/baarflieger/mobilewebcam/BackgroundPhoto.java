@@ -61,20 +61,26 @@ public class BackgroundPhoto implements ITextUpdater
 			    Log.v("MobileWebCam", "PhotoAlarmWakeLock aquired!");
 			}
 			
+			try
+			{
+				WifiManager wmgr = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+				if (wmgr != null && wmgr.isWifiEnabled())
+				{
+					if (mWifiLock == null || !mWifiLock.isHeld())
+					{
+						mWifiLock = wmgr.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MobileWebCam.PhotoAlarm");
+						mWifiLock.acquire();
+						Log.v("MobileWebCam", "WifiLock acquired!");
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				Log.e("MobileWebCam", "Error acquiring WifiLock: " + e.getMessage());
+			}
+
 			if(mode == Mode.HIDDEN)
 			{
-				ConnectivityManager connmgr = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
-				if(connmgr.getNetworkPreference() == ConnectivityManager.TYPE_WIFI)
-				{
-					WifiManager wmgr = (WifiManager)context.getSystemService(Context.WIFI_SERVICE);
-					if(mWifiLock == null || !mWifiLock.isHeld())
-					{
-						mWifiLock = wmgr.createWifiLock(WifiManager.WIFI_MODE_FULL, "MobileWebCam.PhotoAlarm");
-						mWifiLock.acquire();
-						Log.v("MobileWebCam", "WifiLock aquired!");
-					}		
-				}
-				
 				new PhotoService(context, this).TakePicture(event);
 			}
 			else if(!MobileWebCam.gInSettings)
