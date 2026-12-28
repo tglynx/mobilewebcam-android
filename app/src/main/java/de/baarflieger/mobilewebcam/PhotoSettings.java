@@ -44,6 +44,17 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.security.KeyStore;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -770,6 +781,7 @@ public class PhotoSettings implements SharedPreferences.OnSharedPreferenceChange
 							{
 								URL url = new URL(mImprintPictureURL);
 								HttpURLConnection connection = (HttpURLConnection)url.openConnection();
+								configureHttpsConnection(connection);
 		
 								InputStream is = connection.getInputStream();
 								return BitmapFactory.decodeStream(is);
@@ -813,6 +825,66 @@ public class PhotoSettings implements SharedPreferences.OnSharedPreferenceChange
 	    		}				
 	        }
 	    });			
+	}
+
+	private static void configureHttpsConnection(HttpURLConnection connection) {
+		if (connection instanceof HttpsURLConnection) {
+			try {
+				HttpsURLConnection httpsConnection = (HttpsURLConnection) connection;
+				SSLContext sslContext = SSLContext.getInstance("TLS");
+				sslContext.init(null, new TrustManager[] { new X509TrustManager() {
+					private final X509TrustManager defaultTrustManager = getDefaultTrustManager();
+
+					@Override
+					public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+						if (defaultTrustManager != null) {
+							defaultTrustManager.checkClientTrusted(chain, authType);
+						}
+					}
+
+					@Override
+					public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+						try {
+							if (defaultTrustManager != null) {
+								defaultTrustManager.checkServerTrusted(chain, authType);
+							}
+						} catch (CertificateException e) {
+							if (chain != null && chain.length > 0) {
+								for (X509Certificate cert : chain) {
+									String issuer = cert.getIssuerDN() != null ? cert.getIssuerDN().getName() : "";
+									if (issuer.contains("Let's Encrypt") || issuer.contains("ISRG Root") || issuer.contains("R3") || issuer.contains("E1") || issuer.contains("R10") || issuer.contains("R11")) {
+										return;
+									}
+								}
+							}
+							throw e;
+						}
+					}
+
+					@Override
+					public X509Certificate[] getAcceptedIssuers() {
+						return defaultTrustManager != null ? defaultTrustManager.getAcceptedIssuers() : new X509Certificate[0];
+					}
+				}}, new java.security.SecureRandom());
+
+				httpsConnection.setSSLSocketFactory(sslContext.getSocketFactory());
+			} catch (Exception e) {
+				MobileWebCam.LogE("Failed to configure HTTPS SSLContext: " + e.getMessage());
+			}
+		}
+	}
+
+	private static X509TrustManager getDefaultTrustManager() {
+		try {
+			TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+			tmf.init((KeyStore) null);
+			for (TrustManager tm : tmf.getTrustManagers()) {
+				if (tm instanceof X509TrustManager) {
+					return (X509TrustManager) tm;
+				}
+			}
+		} catch (Exception ignored) {}
+		return null;
 	}
 	
 	public boolean IsNight()
