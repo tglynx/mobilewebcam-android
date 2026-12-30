@@ -110,14 +110,10 @@
             android:scrollHorizontally="true"
             android:singleLine="true"/>
 
-		<EditTextPreference
+		<Preference
 			android:key="sftp_key_path"
 			android:title="@string/sftp_key_title"
-			android:summary="@string/sftp_key_summary"
-			android:defaultValue=""
-			android:inputType="textUri"
-			android:scrollHorizontally="true"
-			android:singleLine="true"/>
+			android:summary="@string/sftp_key_summary" />
 
 		<CheckBoxPreference
 			android:key="cam_passiveftp"

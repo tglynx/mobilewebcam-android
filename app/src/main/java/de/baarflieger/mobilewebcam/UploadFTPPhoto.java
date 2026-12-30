@@ -30,12 +30,23 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.security.Security;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Properties;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 public class UploadFTPPhoto extends Upload
 {
+	static {
+		try {
+			Security.removeProvider("BC");
+			Security.insertProviderAt(new BouncyCastleProvider(), 1);
+		} catch (Exception e) {
+			MobileWebCam.LogE("Failed to register BouncyCastle provider: " + e.getMessage());
+		}
+	}
+
 	public static class FTPConnection
 	{
 		public static FTPClient client = null;
@@ -173,17 +184,45 @@ ftpupload:	{
 	private boolean performSFTPUpload(String filename, BufferedInputStream buffIn, boolean deletetmpfile) throws Exception
 	{
 		boolean result = false;
+
+		String sftpKeyPath = mSettings.mSFTPKeyPath;
+		if (sftpKeyPath == null || sftpKeyPath.trim().isEmpty())
+		{
+			sftpKeyPath = mContext.getSharedPreferences(MobileWebCam.SHARED_PREFS_NAME, 0).getString("sftp_key_path", "");
+		}
+
+		MobileWebCam.LogI("SFTP performSFTPUpload started. KeyPath: '" + sftpKeyPath + "', User: '" + mSettings.mFTPLogin + "', Host: " + mSettings.mFTP + ":" + mSettings.mFTPPort);
+
 		if (FTPConnection.sftpChannel == null || !FTPConnection.sftpChannel.isConnected())
 		{
 			disconnectSFTP();
 
 			JSch jsch = new JSch();
-			if (mSettings.mSFTPKeyPath != null && !mSettings.mSFTPKeyPath.trim().isEmpty())
+			if (sftpKeyPath != null && !sftpKeyPath.trim().isEmpty())
 			{
-				File keyFile = new File(mSettings.mSFTPKeyPath);
+				File keyFile = new File(sftpKeyPath);
 				if (keyFile.exists())
 				{
-					jsch.addIdentity(keyFile.getAbsolutePath());
+					try
+					{
+						if (mSettings.mFTPPassword != null && !mSettings.mFTPPassword.trim().isEmpty())
+						{
+							jsch.addIdentity(keyFile.getAbsolutePath(), mSettings.mFTPPassword);
+						}
+						else
+						{
+							jsch.addIdentity(keyFile.getAbsolutePath());
+						}
+						MobileWebCam.LogI("SFTP addIdentity succeeded for " + keyFile.getAbsolutePath() + " (size=" + keyFile.length() + " bytes, identities=" + jsch.getIdentityRepository().getIdentities().size() + ")");
+					}
+					catch (Exception e)
+					{
+						MobileWebCam.LogE("SFTP addIdentity FAILED: " + e.getClass().getName() + ": " + e.getMessage());
+					}
+				}
+				else
+				{
+					MobileWebCam.LogE("SFTP Key file not found: " + sftpKeyPath);
 				}
 			}
 
@@ -195,10 +234,10 @@ ftpupload:	{
 
 			Properties config = new Properties();
 			config.put("StrictHostKeyChecking", "no");
-			// Prefer RSA and Diffie-Hellman algorithms supported on Android 7+ (avoiding missing EC AlgorithmParameters)
-			config.put("kex", "diffie-hellman-group14-sha256,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1");
-			config.put("server_host_key", "rsa-sha2-512,rsa-sha2-256,ssh-rsa");
-			config.put("PubkeyAcceptedAlgorithms", "rsa-sha2-512,rsa-sha2-256,ssh-rsa");
+			// Support Ed25519, RSA, and Diffie-Hellman algorithms
+			config.put("kex", "curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha256,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1");
+			config.put("server_host_key", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256,ssh-rsa");
+			config.put("PubkeyAcceptedAlgorithms", "ssh-ed25519,rsa-sha2-512,rsa-sha2-256,ssh-rsa");
 			config.put("CheckCiphers", "aes128-ctr,aes192-ctr,aes256-ctr,aes128-cbc,3des-cbc");
 			FTPConnection.sftpSession.setConfig(config);
 
